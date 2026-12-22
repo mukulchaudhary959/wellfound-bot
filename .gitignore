@@ -1,0 +1,5 @@
+node_modules/
+.env
+playwright/.auth/*.json
+data/seen-jobs.json
+*.log

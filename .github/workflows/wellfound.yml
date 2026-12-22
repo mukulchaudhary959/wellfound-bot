@@ -1,0 +1,68 @@
+name: Wellfound Job Discovery
+
+on:
+  schedule:
+    # Every 10 minutes (UTC). GitHub may delay scheduled runs.
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wellfound-job-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore job history
+        uses: actions/cache/restore@v4
+        with:
+          path: data/seen-jobs.json
+          key: wellfound-history-${{ github.run_id }}
+          restore-keys: |
+            wellfound-history-
+
+      - name: Run job discovery
+        env:
+          WELLFOUND_AUTH_STATE_B64: ${{ secrets.WELLFOUND_AUTH_STATE_B64 }}
+          WELLFOUND_JOBS_URL: ${{ vars.WELLFOUND_JOBS_URL }}
+          MAX_JOBS_TO_INSPECT: "35"
+          MAX_MATCHES_PER_RUN: "15"
+          MIN_SKILL_MATCHES: "2"
+          REQUIRE_INDIA_OR_REMOTE: "true"
+        run: npm start
+
+      - name: Save job history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/seen-jobs.json
+          key: wellfound-history-${{ github.run_id }}
+
+      - name: Upload latest matches
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wellfound-matches-${{ github.run_id }}
+          path: |
+            data/latest-matches.json
+            data/seen-jobs.json
+          if-no-files-found: ignore
+          retention-days: 14
